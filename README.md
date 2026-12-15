@@ -60,6 +60,7 @@ Die Tests prüfen unter anderem JSON- und XML-Antworten, Stationen (bekannt/unbe
 - Architektur und Datenmodell: [docs/architecture.md](docs/architecture.md)
 - Simulations- und Warnregeln: [docs/simulation.md](docs/simulation.md)
 - JSON/XML-Anfragebeispiele: [docs/examples.md](docs/examples.md)
+- Antworten auf die Fragestellungen aus Punkt 12: [docs/faq.md](docs/faq.md)
 - Reflexion: [docs/reflection.md](docs/reflection.md)
 - Konfigurationsbeispiel: `src/main/resources/application-example.properties`
 - Screenshots: `docs/screenshots/`
