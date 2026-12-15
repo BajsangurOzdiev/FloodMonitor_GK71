@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Hochwasser-Monitor</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <style>
+        body {
+            font-family: Arial, Helvetica, sans-serif;
+            font-size: 14px;
+            color: #222;
+            background: #f4f6f8;
+            margin: 0;
+        }
+        header {
+            background: #1f4e79;
+            color: white;
+            padding: 12px 20px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 16px;
+            align-items: center;
+            justify-content: space-between;
+        }
+        header h1 { font-size: 20px; margin: 0; }
+        header label { margin-left: 12px; }
+        main { max-width: 1100px; margin: 20px auto; padding: 0 16px; }
+        section {
+            background: white;
+            border: 1px solid #d5dbe1;
+            border-radius: 6px;
+            padding: 14px 18px;
+            margin-bottom: 20px;
+        }
+        h2 { font-size: 17px; margin: 0 0 12px; color: #1f4e79; }
+        form { margin-bottom: 12px; }
+        form label { margin-right: 12px; }
+        input, select, button { font-size: 14px; padding: 4px 6px; }
+        button { cursor: pointer; }
+
+        table { width: 100%; border-collapse: collapse; }
+        th, td { border-bottom: 1px solid #e3e7eb; padding: 6px 8px; text-align: left; }
+        th { background: #eef2f6; }
+        td.zahl, th.zahl { text-align: right; }
+        #stationen tbody tr { cursor: pointer; }
+        #stationen tbody tr:hover { background: #f2f7fc; }
+        #stationen tr.ausgewaehlt { background: #dcebf8; }
+
+        /* Farben der Warnstufen */
+        .stufe { padding: 2px 8px; border-radius: 4px; color: white; font-size: 12px; font-weight: bold; }
+        .NORMAL   { background: #2e8b57; }
+        .WARNING  { background: #e67e22; }
+        .CRITICAL { background: #c0392b; }
+        .UNKNOWN  { background: #8a8f94; }
+
+        #fehler {
+            display: none;
+            background: #fdecea;
+            border: 1px solid #e6a5a0;
+            color: #8a1f17;
+            padding: 10px 14px;
+            border-radius: 6px;
+            margin-bottom: 20px;
+        }
+        #laden { display: none; }
+        .hinweis { color: #777; }
+        .werte td:first-child { width: 160px; color: #555; }
+    </style>
+</head>
+<body>
+
+<header>
+    <h1>Hochwasser-Monitor</h1>
+    <div>
+        <label>Format:
+            <select id="format">
+                <option value="json">JSON</option>
+                <option value="xml">XML</option>
+                <option value="csv">text/csv (Test für 406)</option>
+            </select>
+        </label>
+        <label><input type="checkbox" id="auto" checked> alle 10 s aktualisieren</label>
+        <span id="laden">&nbsp; Lade …</span>
+    </div>
+</header>
+
+<main>
+    <div id="fehler"></div>
+
+    <!-- Stationen -->
+    <section>
+        <h2>Messstationen</h2>
+        <form id="stationFilter">
+            <label>Fluss <input id="fluss" placeholder="z.B. Donau"></label>
+            <label>Aktiv
+                <select id="aktiv">
+                    <option value="">alle</option>
+                    <option value="true">ja</option>
+                    <option value="false">nein</option>
+                </select>
+            </label>
+            <label>Warnstufe <select id="stationStufe" class="stufenAuswahl"></select></label>
+            <button type="submit">Filtern</button>
+        </form>
+        <table id="stationen">
+            <thead>
+            <tr><th>ID</th><th>Name</th><th>Fluss</th><th>Aktiv</th>
+                <th class="zahl">Warnwert (cm)</th><th class="zahl">Kritisch (cm)</th></tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+        <p class="hinweis">Auf eine Station klicken, um ihre Messwerte anzuzeigen.</p>
+    </section>
+
+    <!-- Aktueller Messwert -->
+    <section>
+        <h2>Aktueller Messwert <span id="stationName"></span></h2>
+        <table class="werte" id="aktuell">
+            <tr><td colspan="2" class="hinweis">Noch keine Station ausgewählt.</td></tr>
+        </table>
+    </section>
+
+    <!-- Historische Messwerte -->
+    <section>
+        <h2>Historische Messwerte</h2>
+        <form id="verlaufFilter">
+            <label>Von <input type="datetime-local" id="von"></label>
+            <label>Bis <input type="datetime-local" id="bis"></label>
+            <label>Limit <input type="number" id="limit" value="20" style="width:70px"></label>
+            <label>Warnstufe <select id="verlaufStufe" class="stufenAuswahl"></select></label>
+            <button type="submit">Anwenden</button>
+        </form>
+        <table id="verlauf">
+            <thead>
+            <tr><th>Station</th><th>Zeitpunkt</th><th class="zahl">Wasserstand (cm)</th>
+                <th class="zahl">Durchfluss (m³/s)</th><th class="zahl">Niederschlag (mm/h)</th>
+                <th class="zahl">Akku (%)</th><th>Status</th><th>Warnstufe</th></tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+    </section>
+
+    <!-- Warnungen -->
+    <section>
+        <h2>Aktuelle Warnungen</h2>
+        <table id="warnungen">
+            <thead>
+            <tr><th>Station</th><th>Fluss</th><th class="zahl">Wasserstand (cm)</th><th>Warnstufe</th><th>Meldung</th></tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+    </section>
+</main>
+
+<script>
+    const API = '/api/v1';
+    let ausgewaehlteStation = null;
+    let ausgewaehlterName = '';
+    let offeneAnfragen = 0;
+
+    // Auswahlfelder für die Warnstufen befüllen
+    $('.stufenAuswahl').html(
+        '<option value="">alle</option><option>NORMAL</option><option>WARNING</option>' +
+        '<option>CRITICAL</option><option>UNKNOWN</option>'
+    );
+
+    // ---------- Anfrage an die REST-Schnittstelle ----------
+    // Das Format wird NUR über den Accept-Header gewählt (Content Negotiation).
+    function holen(pfad, parameter, fertig) {
+        const format = $('#format').val();
+        const accept = { json: 'application/json', xml: 'application/xml', csv: 'text/csv' }[format];
+
+        // leere Filter nicht mitschicken
+        for (const name in parameter) {
+            if (parameter[name] === '' || parameter[name] === null) delete parameter[name];
+        }
+
+        offeneAnfragen++;
+        $('#laden').show();
+
+        $.ajax({
+            url: API + pfad,
+            data: parameter,
+            headers: { Accept: accept },
+            dataType: format === 'xml' ? 'xml' : 'json'   // jQuery wandelt XML bzw. JSON automatisch um
+        })
+            .done(function (antwort) {
+                $('#fehler').hide();
+                fertig(antwort, format);
+            })
+            .fail(zeigeFehler)
+            .always(function () {
+                offeneAnfragen--;
+                if (offeneAnfragen === 0) $('#laden').hide();
+            });
+    }
+
+    // Fehlermeldung des Servers (JSON oder XML) verständlich anzeigen
+    function zeigeFehler(xhr) {
+        let text;
+        if (xhr.status === 0) {
+            text = 'Server nicht erreichbar. Läuft die Spring-Boot-Anwendung?';
+        } else {
+            let meldung = xhr.statusText;
+            try {
+                meldung = JSON.parse(xhr.responseText).message;                      // Fehler als JSON
+            } catch (e) {
+                try {
+                    meldung = $($.parseXML(xhr.responseText)).find('message').text();  // Fehler als XML
+                } catch (e2) { /* kein Text vom Server */ }
+            }
+            text = 'Fehler ' + xhr.status + ': ' + meldung;
+        }
+        $('#fehler').text(text).show();
+    }
+
+    // ---------- XML in normale JavaScript-Objekte umwandeln ----------
+    // aus <measurement><waterLevel>318.4</waterLevel>…</measurement>
+    // wird { waterLevel: "318.4", … } – genau wie bei JSON
+    function xmlZuObjekt(element) {
+        const objekt = {};
+        $(element).children().each(function () {
+            objekt[this.nodeName] = $(this).text();
+        });
+        return objekt;
+    }
+
+    // Liste aus der Antwort holen, z.B. {"stations":[…]} bzw. <stations><station>…</station></stations>
+    function liste(antwort, format, listenName, elementName) {
+        if (format === 'xml') {
+            return $(antwort).find(elementName).map(function () { return xmlZuObjekt(this); }).get();
+        }
+        return antwort[listenName];
+    }
+
+    // einzelnes Objekt aus der Antwort holen
+    function objekt(antwort, format) {
+        return format === 'xml' ? xmlZuObjekt(antwort.documentElement) : antwort;
+    }
+
+    // ---------- Hilfsfunktionen für die Anzeige ----------
+    function stufe(level) {
+        return '<span class="stufe ' + level + '">' + level + '</span>';
+    }
+    function zeit(iso) {
+        return new Date(iso).toLocaleString('de-AT');
+    }
+    function zahl(wert) {
+        return Number(wert).toFixed(1);
+    }
+    // API-Text wird vor dem Einfügen in HTML escaped (verhindert Markup-Injection).
+    function esc(wert) {
+        return String(wert ?? '').replace(/[&<>"']/g, function (zeichen) {
+            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[zeichen];
+        });
+    }
+    // datetime-local ("2026-05-01T08:00") -> ISO-8601 ("2026-05-01T06:00:00Z")
+    function zuIso(wert) {
+        return wert ? new Date(wert).toISOString().slice(0, 19) + 'Z' : '';
+    }
+
+    // ---------- Stationen ----------
+    function ladeStationen() {
+        const filter = { river: $('#fluss').val(), isActive: $('#aktiv').val(), warningLevel: $('#stationStufe').val() };
+
+        holen('/stations', filter, function (antwort, format) {
+            const stationen = liste(antwort, format, 'stations', 'station');
+            let zeilen = '';
+            stationen.forEach(function (s) {
+                const aktiv = String(s.isActive) === 'true' ? 'ja' : 'nein';
+                zeilen += '<tr data-id="' + esc(s.id) + '" data-name="' + esc(s.name) + '">' +
+                    '<td>' + esc(s.id) + '</td><td>' + esc(s.name) + '</td><td>' + esc(s.river) + '</td><td>' + aktiv + '</td>' +
+                    '<td class="zahl">' + s.warningWaterLevel + '</td><td class="zahl">' + s.criticalWaterLevel + '</td></tr>';
+            });
+            $('#stationen tbody').html(zeilen || '<tr><td colspan="6" class="hinweis">Keine Stationen gefunden.</td></tr>');
+            $('#stationen tr[data-id]').filter(function () {
+                return $(this).data('id') === ausgewaehlteStation;
+            }).addClass('ausgewaehlt');
+        });
+    }
+
+    // Klick auf eine Station
+    $('#stationen').on('click', 'tbody tr[data-id]', function () {
+        ausgewaehlteStation = $(this).data('id');
+        ausgewaehlterName = $(this).data('name');
+        $('#stationen tr').removeClass('ausgewaehlt');
+        $(this).addClass('ausgewaehlt');
+        $('#stationName').text('– ' + ausgewaehlterName);
+        ladeAktuell();
+        ladeVerlauf();
+    });
+
+    // ---------- Aktueller Messwert ----------
+    function ladeAktuell() {
+        if (!ausgewaehlteStation) return;
+
+        holen('/stations/' + ausgewaehlteStation + '/measurements/latest', {}, function (antwort, format) {
+            const m = objekt(antwort, format);
+            $('#aktuell').html(
+            '<tr><td>Zeitpunkt</td><td>' + esc(zeit(m.timestamp)) + '</td></tr>' +
+                '<tr><td>Wasserstand</td><td><b>' + zahl(m.waterLevel) + ' cm</b></td></tr>' +
+                '<tr><td>Durchfluss</td><td>' + zahl(m.flowRate) + ' m³/s</td></tr>' +
+                '<tr><td>Niederschlag</td><td>' + zahl(m.rainfall) + ' mm/h</td></tr>' +
+                '<tr><td>Temperatur</td><td>' + zahl(m.temperature) + ' °C</td></tr>' +
+                '<tr><td>Akku</td><td>' + zahl(m.batteryLevel) + ' %</td></tr>' +
+            '<tr><td>Status</td><td>' + esc(m.status) + '</td></tr>' +
+                '<tr><td>Warnstufe</td><td>' + stufe(m.warningLevel) + '</td></tr>'
+            );
+        });
+    }
+
+    // ---------- Historische Messwerte ----------
+    function ladeVerlauf() {
+        if (!ausgewaehlteStation) return;
+
+        const filter = {
+            from: zuIso($('#von').val()),
+            to: zuIso($('#bis').val()),
+            limit: $('#limit').val(),
+            warningLevel: $('#verlaufStufe').val()
+        };
+
+        holen('/stations/' + ausgewaehlteStation + '/measurements', filter, function (antwort, format) {
+            const messungen = liste(antwort, format, 'measurements', 'measurement').reverse();   // neueste oben
+            let zeilen = '';
+            messungen.forEach(function (m) {
+                zeilen += '<tr>' +
+                    '<td>' + esc(ausgewaehlterName) + '</td>' +
+                    '<td>' + esc(zeit(m.timestamp)) + '</td>' +
+                    '<td class="zahl">' + zahl(m.waterLevel) + '</td>' +
+                    '<td class="zahl">' + zahl(m.flowRate) + '</td>' +
+                    '<td class="zahl">' + zahl(m.rainfall) + '</td>' +
+                    '<td class="zahl">' + zahl(m.batteryLevel) + '</td>' +
+                    '<td>' + esc(m.status) + '</td>' +
+                    '<td>' + stufe(m.warningLevel) + '</td></tr>';
+            });
+            $('#verlauf tbody').html(zeilen || '<tr><td colspan="8" class="hinweis">Keine Messwerte für diesen Filter.</td></tr>');
+        });
+    }
+
+    // ---------- Warnungen ----------
+    function ladeWarnungen() {
+        holen('/alerts', {}, function (antwort, format) {
+            const warnungen = liste(antwort, format, 'alerts', 'alert');
+            let zeilen = '';
+            warnungen.forEach(function (w) {
+                zeilen += '<tr><td>' + esc(w.stationName) + '</td><td>' + esc(w.river) + '</td>' +
+                    '<td class="zahl">' + zahl(w.waterLevel) + '</td><td>' + stufe(w.warningLevel) + '</td>' +
+                    '<td>' + esc(w.message) + '</td></tr>';
+            });
+            $('#warnungen tbody').html(zeilen || '<tr><td colspan="5" class="hinweis">Keine aktuellen Warnungen.</td></tr>');
+        });
+    }
+
+    // ---------- Alles neu laden ----------
+    function aktualisieren() {
+        ladeStationen();
+        ladeWarnungen();
+        ladeAktuell();
+        ladeVerlauf();
+    }
+
+    $('#stationFilter').on('submit', function (e) { e.preventDefault(); ladeStationen(); });
+    $('#verlaufFilter').on('submit', function (e) { e.preventDefault(); ladeVerlauf(); });
+    $('#format').on('change', aktualisieren);
+
+    // automatische Aktualisierung alle 10 Sekunden
+    setInterval(function () {
+        if ($('#auto').is(':checked')) aktualisieren();
+    }, 10000);
+
+    aktualisieren();
+</script>
+</body>
+</html>
