@@ -38,7 +38,7 @@ out/
 
 # Aufgabenmaterial und Referenzprojekt
 FloodMonitor_Aufgabenstellung.pdf
-GK71_FLOODMONITOR_REST_mcaner (1).zip
-/GK71_FLOODMONITOR_REST_mcaner (1)/
+*.zip
+/GK71_FLOODMONITOR_REST*/
 /.tmp-pdf/
 /.playwright-cli/
